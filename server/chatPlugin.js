@@ -95,7 +95,31 @@ async function chat(history, context) {
 }
 
 // ---- Google Gemini (free tier: get a key at https://aistudio.google.com/apikey) ----
-const GEMINI_MODEL = 'gemini-3.5-flash';
+// Tried in order: when one is overloaded (429/503) or too slow, the next one answers
+const GEMINI_MODELS = ['gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
+const RETRYABLE = [404, 429, 500, 503];
+
+async function geminiCall(body) {
+  let last;
+  for (const model of GEMINI_MODELS) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(25000),
+      });
+      const json = await r.json();
+      if (r.ok) return json;
+      last = new GeminiError(r.status, json.error?.message || 'Gemini request failed');
+    } catch (e) {
+      last = new GeminiError(503, e.message); // network error or timeout
+    }
+    if (!RETRYABLE.includes(last.status)) throw last; // bad key etc: other models won't help
+    console.warn(`[airbuddy-chat] ${model} unavailable (${last.message}), trying next model`);
+  }
+  throw last;
+}
 class GeminiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 async function chatGemini(history, context) {
@@ -117,13 +141,7 @@ Current app context: ${JSON.stringify(context)}` }] },
     generationConfig: { thinkingConfig: { thinkingLevel: 'low' } },
   };
   for (let i = 0; i < 4; i++) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-      body: JSON.stringify(body),
-    });
-    const json = await r.json();
-    if (!r.ok) throw new GeminiError(r.status, json.error?.message || 'Gemini request failed');
+    const json = await geminiCall(body);
     const parts = json.candidates?.[0]?.content?.parts || [];
     const calls = parts.filter((p) => p.functionCall);
     if (!calls.length) {
