@@ -232,7 +232,12 @@ export default function AqiExplainer({ data, location }) {
   };
 
   const greeting = { from: 'bot', text: 'Hi! I\'m AirBuddy. Ask me anything: weather in any city, air quality, health tips, or India vs US AQI.' };
-  const [msgs, setMsgs] = useState([greeting]);
+  // Kept in sessionStorage so a page refresh doesn't wipe the chat (closing the tab does)
+  const [msgs, setMsgs] = useState(() => {
+    try { const saved = JSON.parse(sessionStorage.getItem('airbuddy-chat')); if (Array.isArray(saved) && saved.length) return saved; } catch { /* ignore */ }
+    return [greeting];
+  });
+  useEffect(() => { try { sessionStorage.setItem('airbuddy-chat', JSON.stringify(msgs.slice(-40))); } catch { /* storage full or blocked */ } }, [msgs]);
   const [input, setInput] = useState('');
   const [online, setOnline] = useState(null); // null = unknown until the first reply
   const logRef = useRef(null);

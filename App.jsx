@@ -32,11 +32,22 @@ function getSavedUser() {
   }
 }
 
+const PAGES = ['overview', 'planner', 'compare', 'campus', 'insights', 'aqi-guide', 'learn'];
+
 export default function App() {
   const [user, setUser] = useState(getSavedUser);
   const [showProfile, setShowProfile] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
-  const [activePage, setActivePage] = useState('overview');
+  // The page lives in the URL (#learn, #compare...) so a refresh, link or Back button keeps it
+  const [activePage, setActivePage] = useState(() => PAGES.includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : 'overview');
+  useEffect(() => {
+    if (window.location.hash.slice(1) !== activePage) window.history.pushState(null, '', `#${activePage}`);
+  }, [activePage]);
+  useEffect(() => {
+    const onPop = () => { const h = window.location.hash.slice(1); setActivePage(PAGES.includes(h) ? h : 'overview'); };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
   // Start from the last place the user chose (remembered across refreshes)
   const [startCity] = useState(getSavedCity);
   const [selectedCity, setSelectedCity] = useState(startCity);
