@@ -113,6 +113,8 @@ Current app context: ${JSON.stringify(context)}` }] },
       parameters: { type: 'OBJECT', properties: { place: { type: 'STRING', description: 'City or place name, e.g. "Kota" or "Delhi"' } }, required: ['place'] },
     }] }],
     contents,
+    // Gemini 3.x "thinks" at high effort by default, which made replies take 60-110 s; low is ~4 s
+    generationConfig: { thinkingConfig: { thinkingLevel: 'low' } },
   };
   for (let i = 0; i < 4; i++) {
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
