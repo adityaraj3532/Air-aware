@@ -16,6 +16,9 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
   const shownAqi = isUs ? usAqi : data.aqi;
   const shownColor = isUs ? usLevel.color : aqiLevel.gaugeColor;
   const shownStatus = isUs ? usLevel.category : data.status;
+  // Latest-hour reading, shown under the 24-hour average
+  const nowAqi = data.now ? (isUs ? calculateUsAqi(data.now.pm25, data.now.pm10) : data.now.aqi) : null;
+  const nowColor = nowAqi == null ? undefined : isUs ? getUsAqiLevel(nowAqi).color : getAqiLevel(nowAqi).gaugeColor;
 
   // Extract up to 6 sample points from hourly forecast for the visual curve
   const hourlyPoints = data?.hourly?.length >= 6
@@ -71,7 +74,7 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
       <div className="grid hero-grid">
         <article className="card aqi-card">
           <div className="card-top">
-            <h2 className="card-title">Air quality right now</h2>
+            <h2 className="card-title">{data.averaging === '24h' ? 'Air quality · 24-hour average' : 'Air quality right now'}</h2>
             <span className={`tag ${data.isLive ? 'green' : ''}`}>
               {!data.isLive ? 'SAMPLE VIEW' : data.source?.type === 'station' ? '● LIVE STATION' : '● MODEL ESTIMATE'}
             </span>
@@ -83,6 +86,13 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
                 {shownStatus}
                 <span className="status-city"><Icon name="map-pin" /> {data.location || location}</span>
               </p>
+              {nowAqi != null && (
+                <p className="aqi-now">
+                  <span className="aqi-now-dot" style={{ background: nowColor }} />
+                  Right now (latest hour): <b style={{ color: nowColor }}>{nowAqi}</b>
+                  <span className="aqi-now-hint">{nowAqi < shownAqi - 5 ? 'cleaner than the 24-h average' : nowAqi > shownAqi + 5 ? 'worse than the 24-h average' : 'about the same'}</span>
+                </p>
+              )}
               <p className="status-desc">{data.msg}</p>
             </div>
             <div className="buddy-wrap">
@@ -106,7 +116,7 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
             <p className={`data-source ${data.source.type}`}>
               <Icon name={data.source.type === 'station' ? 'map-pin' : 'info'} />{' '}
               {data.source.type === 'station' ? (
-                <>Ground monitoring station: <b>{data.source.name}</b>{data.source.distanceKm != null ? ` · ${data.source.distanceKm} km away` : ''}{data.source.time ? ` · reading at ${new Date(data.source.time).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ''}. Forecast scaled to match.</>
+                <>{data.source.count > 1 ? <>Median of <b>{data.source.count} ground monitoring stations</b> within 20 km (nearest: {data.source.name})</> : <>Ground monitoring station: <b>{data.source.name}</b>{data.source.distanceKm != null ? ` · ${data.source.distanceKm} km away` : ''}</>}{data.source.time ? ` · latest reading ${new Date(data.source.time).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ''}. The 24-hour average and forecast are calibrated to these stations' readings from the last day.</>
               ) : (
                 <>No ground station nearby, so this is a <b>satellite/model estimate</b>. It can read lower than official stations in Indian cities.</>
               )}

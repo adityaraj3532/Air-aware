@@ -149,7 +149,6 @@ export default function Header({
           title={`Switch to ${themeMode === 'dark' ? 'light' : 'dark'} mode`}
         >
           <span className="theme-mode-icon"><Icon name={themeMode === 'dark' ? 'sun' : 'moon'} /></span>
-          <span className="theme-mode-text">{themeMode === 'dark' ? 'Light' : 'Dark'}</span>
         </button>
 
         {user ? (

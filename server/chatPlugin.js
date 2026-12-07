@@ -1,7 +1,7 @@
 // Vite dev-server middleware: POST /api/chat -> Google Gemini (free) or Claude, with live weather / air tools.
 // The API key stays on the server (read from .env), never shipped to the browser.
 import Anthropic from '@anthropic-ai/sdk';
-import { handleAir, nearestStation } from './airStations.js';
+import { handleAir, cityReading } from './airStations.js';
 
 const SYSTEM = `You are AirBuddy, the friendly assistant inside the AirAware air-quality app (India focused).
 Answer ANY question the user asks — general knowledge, weather, health, the app, anything — clearly and briefly (2–5 short sentences unless they ask for more).
@@ -35,12 +35,12 @@ async function getWeatherAndAir(place) {
   ]);
   // Prefer a real monitoring station (CPCB etc.) over the global model when available
   let station = null;
-  if (process.env.WAQI_TOKEN?.trim()) { try { station = await nearestStation(la, lo); } catch { /* model only */ } }
+  if (process.env.WAQI_TOKEN?.trim()) { try { station = await cityReading(la, lo); } catch { /* model only */ } }
   return {
     place: [loc.name, loc.admin1, loc.country].filter(Boolean).join(', '),
     weather: wx.current, today: wx.daily, units: wx.current_units,
     air: station
-      ? { source: `Ground monitoring station: ${station.name} (${station.distanceKm} km away), updated ${station.time}`,
+      ? { source: station.stationCount > 1 ? `Median of ${station.stationCount} ground monitoring stations within 20 km, latest update ${station.time}` : `Ground monitoring station: ${station.name} (${station.distanceKm} km away), updated ${station.time}`,
           us_aqi: station.usAqi, pm2_5: station.pm25, pm10: station.pm10 }
       : { source: 'CAMS global model estimate (can under-read Indian cities)', ...aq.current },
   };
@@ -95,7 +95,7 @@ async function chat(history, context) {
 }
 
 // ---- Google Gemini (free tier: get a key at https://aistudio.google.com/apikey) ----
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = 'gemini-3.5-flash';
 class GeminiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 async function chatGemini(history, context) {

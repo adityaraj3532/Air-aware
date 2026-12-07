@@ -231,17 +231,16 @@ export default function AqiExplainer({ data, location }) {
     place: data.location || location || 'your city',
   };
 
-  const [msgs, setMsgs] = useState([
-    { from: 'bot', text: 'Hi! I\'m AirBuddy. Ask me anything: weather in any city, air quality, health tips, or India vs US AQI.' },
-  ]);
+  const greeting = { from: 'bot', text: 'Hi! I\'m AirBuddy. Ask me anything: weather in any city, air quality, health tips, or India vs US AQI.' };
+  const [msgs, setMsgs] = useState([greeting]);
   const [input, setInput] = useState('');
+  const [online, setOnline] = useState(null); // null = unknown until the first reply
   const logRef = useRef(null);
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [msgs]);
-
-  const [busy, setBusy] = useState(false);
+    if (logRef.current) logRef.current.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' });
+  }, [msgs, busy]);
 
   async function send(text) {
     const q = (text ?? input).trim();
@@ -262,29 +261,55 @@ export default function AqiExplainer({ data, location }) {
       if (!reply) console.warn('[AirBuddy] AI unavailable:', res.status, json.error);
     } catch { reply = null; }
     // Offline fallback when the AI server isn't available
-    if (!reply) reply = `${answer(q, ctx)}\n\n(Offline answer: the AI assistant is unavailable right now.)`;
-    setMsgs((m) => [...m, { from: 'bot', text: reply }]);
+    const offline = !reply;
+    if (offline) reply = answer(q, ctx);
+    setOnline(!offline);
+    setMsgs((m) => [...m, { from: 'bot', text: reply, offline }]);
     setBusy(false);
   }
+
+  const status = online === false ? 'Offline answers only' : online ? 'Online · AI powered' : 'Ready to help';
 
   return (
     <section className="card aqi-learn">
       <div className="aqi-chat">
-        <h3><Icon name="message" /> Ask AirBuddy</h3>
+        <div className="chat-head">
+          <span className="chat-avatar" aria-hidden="true"><Icon name="wind" /></span>
+          <div className="chat-title">
+            <h3>Ask AirBuddy</h3>
+            <span className={`chat-status ${online === false ? 'off' : 'on'}`}><i />{status}</span>
+          </div>
+          <button type="button" className="chat-clear" onClick={() => setMsgs([greeting])} disabled={busy || msgs.length < 2} title="Start a new chat">
+            <Icon name="reset" /> <span>New chat</span>
+          </button>
+        </div>
         <div className="chat-log" ref={logRef} aria-live="polite">
           {msgs.map((m, i) => (
-            <div key={i} className={`chat-msg ${m.from}`}>{m.text}</div>
+            <div key={i} className={`chat-row ${m.from}`}>
+              {m.from === 'bot' && <span className="chat-mini-avatar" aria-hidden="true"><Icon name="wind" /></span>}
+              <div className={`chat-msg ${m.from}`}>
+                {m.text}
+                {m.offline && <span className="chat-offline" title="The AI assistant could not be reached, so this is a built-in answer."><Icon name="info" /> Offline answer</span>}
+              </div>
+            </div>
           ))}
-          {busy && <div className="chat-msg bot typing">AirBuddy is typing…</div>}
+          {busy && (
+            <div className="chat-row bot">
+              <span className="chat-mini-avatar" aria-hidden="true"><Icon name="wind" /></span>
+              <div className="chat-msg bot typing" aria-label="AirBuddy is typing"><span /><span /><span /></div>
+            </div>
+          )}
         </div>
         <div className="chat-suggest">
           {SUGGESTIONS.map((s) => (
-            <button key={s} type="button" onClick={() => send(s)}>{s}</button>
+            <button key={s} type="button" onClick={() => send(s)} disabled={busy}><Icon name="sparkle" /> {s}</button>
           ))}
         </div>
         <form className="chat-input" onSubmit={(e) => { e.preventDefault(); send(); }}>
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask anything — weather, health, AQI…" aria-label="Ask a question about AQI" />
-          <button className="primary" type="submit" disabled={busy}>{busy ? '…' : 'Send'}</button>
+          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Ask anything — weather, health, AQI…" aria-label="Ask AirBuddy a question" />
+          <button className="chat-send" type="submit" disabled={busy || !input.trim()} aria-label="Send message">
+            <Icon name="send" />
+          </button>
         </form>
       </div>
       <h2 className="card-title">India AQI vs US AQI — what's the difference?</h2>

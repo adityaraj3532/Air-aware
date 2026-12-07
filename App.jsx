@@ -210,7 +210,7 @@ export default function App() {
       currentPage = <AqiExplainer data={activeData} location={activeLocation} />;
       break;
     case 'learn':
-      currentPage = <Learn />;
+      currentPage = <Learn data={activeData} location={activeLocation} />;
       break;
     case 'overview':
     default:

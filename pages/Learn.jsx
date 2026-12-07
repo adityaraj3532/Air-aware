@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { AQI_LEVELS } from '../utils/aqi.js';
+import CleanAirCorner from '../components/CleanAirCorner.jsx';
+import { AQI_LEVELS, getAqiLevel } from '../utils/aqi.js';
 import Icon from '../components/Icon.jsx';
 
 const POLLUTANTS = [
@@ -57,7 +58,9 @@ const MYTHS = [
   { myth: 'Indoor air is always safer.', fact: 'Cooking smoke, incense and poor ventilation can make indoor air worse than outside.' },
 ];
 
-export default function Learn() {
+export default function Learn({ data, location }) {
+  const place = data?.location || location;
+  const today = getAqiLevel(data?.aqi);
   const [selected, setSelected] = useState(AQI_LEVELS[2].key);
   const sel = AQI_LEVELS.find((l) => l.key === selected);
 
@@ -65,11 +68,17 @@ export default function Learn() {
     <section className="view active">
       <div className="head-row">
         <div>
-          <p className="eyebrow">Air quality basics</p>
-          <h1>Learn about your air</h1>
-          <p className="sub">What you are breathing, how it affects your health, and what the AQI numbers mean.</p>
+          <p className="eyebrow">Clean air tips</p>
+          <h1>Breathe cleaner air</h1>
+          <p className="sub">Simple things you can do at home and outside, picked for today's air in <b>{data?.fullLocation || place}</b>, plus the basics of what you are breathing.</p>
         </div>
-        <div className="updated"><Icon name="book" /> Health guide</div>
+        <div className="updated"><Icon name="sprout" /> Tips &amp; health guide</div>
+      </div>
+
+      <CleanAirCorner aqi={data?.aqi ?? 0} place={place} color={today.gaugeColor} showTitle={false} />
+
+      <div className="section-title learn-divider">
+        <h2><Icon name="book" /> Learn about your air</h2>
       </div>
 
       {/* AQI scale explorer */}

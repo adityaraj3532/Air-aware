@@ -7,7 +7,7 @@ const navigation = [
   { id: 'campus', icon: 'calendar', label: 'Campus board' },
   { id: 'insights', icon: 'chart', label: 'Air insights' },
   { id: 'aqi-guide', icon: 'scale', label: 'India vs US AQI' },
-  { id: 'learn', icon: 'book', label: 'Learn' },
+  { id: 'learn', icon: 'sprout', label: 'Clean air tips' },
 ];
 
 export default function Sidebar({ activePage, onNavigate }) {

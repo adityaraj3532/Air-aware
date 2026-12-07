@@ -85,6 +85,9 @@ const CITY_PINS = [
   { name: 'Thiruvananthapuram', state: 'Kerala', stateId: 'kl', x: 172, y: 638, labelX: 70, labelY: 642 },
 ];
 
+const NO_DATA = { category: 'No live data', gaugeColor: '#cbd5e1', accentColor: '#94a3b8', chipClass: 'aqi-chip' };
+const levelOf = (aqi) => (aqi == null ? NO_DATA : getAqiLevel(aqi));
+
 export default function IndiaAirMap({ currentCity, onSelectCity, currentAqi }) {
   const [hoveredLocation, setHoveredLocation] = useState(null);
   const [activeTab, setActiveTab] = useState('all');
@@ -114,14 +117,15 @@ export default function IndiaAirMap({ currentCity, onSelectCity, currentAqi }) {
   function getStateAqi(stateId, stateName) {
     const meta = STATE_AQI_DATA[stateId];
     if (!meta) return 100;
-    const base = live?.[stateId] ?? meta.aqi;
+    // Once live data has loaded, a state without a reporting station shows "no data" instead of a sample value
+    const base = liveStatus === 'live' ? live?.[stateId] ?? null : meta.aqi;
     if (
       currentCity &&
       (meta.city.toLowerCase() === currentCity.toLowerCase() ||
         stateName.toLowerCase().includes(currentCity.toLowerCase()) ||
         currentCity.toLowerCase().includes(stateName.toLowerCase()))
     ) {
-      return currentAqi || base;
+      return currentAqi ?? base;
     }
     return base;
   }
@@ -141,7 +145,7 @@ export default function IndiaAirMap({ currentCity, onSelectCity, currentAqi }) {
   const statesWithData = IndiaMapData.locations.map((loc) => {
     const meta = STATE_AQI_DATA[loc.id] || { city: loc.name, aqi: 100 };
     const aqi = getStateAqi(loc.id, loc.name);
-    const level = getAqiLevel(aqi);
+    const level = levelOf(aqi);
     return {
       id: loc.id,
       name: loc.name,
@@ -151,7 +155,7 @@ export default function IndiaAirMap({ currentCity, onSelectCity, currentAqi }) {
     };
   });
 
-  const sortedStates = [...statesWithData].sort((a, b) => b.aqi - a.aqi);
+  const sortedStates = statesWithData.filter((s) => s.aqi != null).sort((a, b) => b.aqi - a.aqi);
 
   const displayList = activeTab === 'all'
     ? sortedStates
@@ -219,7 +223,7 @@ export default function IndiaAirMap({ currentCity, onSelectCity, currentAqi }) {
             <g id="states-layer" filter="url(#mapOuterGlow)">
               {IndiaMapData.locations.map((location) => {
                 const aqi = getStateAqi(location.id, location.name);
-                const level = getAqiLevel(aqi);
+                const level = levelOf(aqi);
                 const isSelected = selectedState?.id === location.id;
                 const isHovered = hoveredLocation?.id === location.id;
 
@@ -261,7 +265,7 @@ export default function IndiaAirMap({ currentCity, onSelectCity, currentAqi }) {
               {CITY_PINS.map((pin) => {
                 const isSelectedCity = currentCity && pin.name.toLowerCase() === currentCity.toLowerCase();
                 const aqi = getStateAqi(pin.stateId, pin.state);
-                const level = getAqiLevel(aqi);
+                const level = levelOf(aqi);
 
                 return (
                   <g
@@ -317,7 +321,7 @@ export default function IndiaAirMap({ currentCity, onSelectCity, currentAqi }) {
                       fontWeight="600"
                       fill={level.gaugeColor}
                     >
-                      AQI {aqi}
+                      {aqi == null ? 'No data' : `AQI ${aqi}`}
                     </text>
                   </g>
                 );
@@ -359,7 +363,7 @@ export default function IndiaAirMap({ currentCity, onSelectCity, currentAqi }) {
                   }}
                 />
                 <span style={{ fontSize: '13px', fontWeight: 800 }}>
-                  AQI {hoveredLocation.aqi}
+                  {hoveredLocation.aqi == null ? 'No live data' : `AQI ${hoveredLocation.aqi}`}
                 </span>
                 <span className={hoveredLocation.level.chipClass} style={{ fontSize: '9px', padding: '2px 6px' }}>
                   {hoveredLocation.level.category}
