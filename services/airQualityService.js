@@ -76,6 +76,17 @@ export function getPrecautionaryGuidance(aqi) {
   return 'Hazardous air conditions. Everyone should avoid outdoor physical exertion. Keep indoor air sealed and use air purifiers.';
 }
 
+// Nearest real monitoring station (CPCB etc.) through our server; null when unavailable
+export async function fetchStation(lat, lon) {
+  try {
+    const r = await fetch(`/api/air/station?lat=${lat}&lon=${lon}`);
+    if (!r.ok) return null;
+    return (await r.json()).station || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchLiveAirQuality(query) {
   const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=en&format=json`;
   const geoRes = await fetch(geoUrl);
@@ -96,8 +107,17 @@ export async function fetchLiveAirQuality(query) {
   const aqData = await aqRes.json();
 
   const current = aqData.current || {};
-  const pm25 = Math.round((current.pm2_5 || 0) * 10) / 10;
-  const pm10 = Math.round((current.pm10 || 0) * 10) / 10;
+  const modelPm25 = current.pm2_5 || 0;
+  const modelPm10 = current.pm10 || 0;
+
+  // The global model (CAMS, ~40 km grid) under-reads Indian cities, often by half.
+  // When a ground station is nearby, use its readings and scale the model forecast to match.
+  const station = await fetchStation(latitude, longitude);
+  const clampRatio = (r) => (Number.isFinite(r) ? Math.min(5, Math.max(0.4, r)) : 1);
+  const r25 = station?.pm25 != null && modelPm25 > 0 ? clampRatio(station.pm25 / modelPm25) : 1;
+  const r10 = station?.pm10 != null && modelPm10 > 0 ? clampRatio(station.pm10 / modelPm10) : r25;
+  const pm25 = Math.round((station?.pm25 ?? modelPm25 * r25) * 10) / 10;
+  const pm10 = Math.round((station?.pm10 ?? modelPm10 * r10) * 10) / 10;
   const no2 = Math.round((current.nitrogen_dioxide || 0) * 10) / 10;
   const o3 = Math.round((current.ozone || 0) * 10) / 10;
   const so2 = Math.round((current.sulphur_dioxide || 0) * 10) / 10;
@@ -113,8 +133,8 @@ export async function fetchLiveAirQuality(query) {
 
   // Parse next 24 hours of hourly data
   const hourlyTimes = aqData.hourly?.time || [];
-  const hourlyPm25 = aqData.hourly?.pm2_5 || [];
-  const hourlyPm10 = aqData.hourly?.pm10 || [];
+  const hourlyPm25 = (aqData.hourly?.pm2_5 || []).map((v) => (v == null ? v : v * r25));
+  const hourlyPm10 = (aqData.hourly?.pm10 || []).map((v) => (v == null ? v : v * r10));
   const hourlyNo2 = aqData.hourly?.nitrogen_dioxide || [];
 
   const currentTimeIso = current.time;
@@ -131,8 +151,9 @@ export async function fetchLiveAirQuality(query) {
     const displayHour = hour % 12 === 0 ? 12 : hour % 12;
     const timeLabel = i === currentIndex ? 'Now' : `${displayHour} ${ampm}`;
 
-    const hPm25 = hourlyPm25[i] || pm25;
-    const hPm10 = hourlyPm10[i] || pm10;
+    // "Now" uses the current (station) reading so it matches the gauge
+    const hPm25 = i === currentIndex ? pm25 : hourlyPm25[i] || pm25;
+    const hPm10 = i === currentIndex ? pm10 : hourlyPm10[i] || pm10;
     const hNo2 = hourlyNo2[i] || no2;
     const hAqi = calculateIndiaAQI(hPm25, hPm10, hNo2);
 
@@ -140,7 +161,7 @@ export async function fetchLiveAirQuality(query) {
       time: timeLabel,
       fullTime: rawTime,
       aqi: hAqi,
-      pm25: hPm25,
+      pm25: Math.round(hPm25 * 10) / 10,
     });
   }
 
@@ -157,7 +178,7 @@ export async function fetchLiveAirQuality(query) {
   const weekTrend = Object.keys(dailyMap).slice(0, 7).map((dateKey) => {
     const values = dailyMap[dateKey];
     const avgAqi = Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
-    const dayName = daysOfWeek[new Date(dateKey).getDay()];
+    const dayName = daysOfWeek[new Date(`${dateKey}T00:00`).getDay()];
     return { day: dayName, aqi: avgAqi, date: dateKey };
   });
 
@@ -186,6 +207,9 @@ export async function fetchLiveAirQuality(query) {
     weekly: weekTrend,
     bestSlot,
     isLive: true,
+    source: station
+      ? { type: 'station', name: station.name, distanceKm: station.distanceKm, time: station.time, url: station.url }
+      : { type: 'model', name: 'CAMS global model (Open-Meteo)' },
     lastUpdated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }

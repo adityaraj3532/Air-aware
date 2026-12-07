@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { cityData, cityNames } from '../data/airQualityData.js';
 import { fetchLiveAirQuality } from '../services/airQualityService.js';
 
+
 export default function Compare({ activeCity, activeLocation, activeData }) {
   const firstOther = cityNames.find((city) => city !== activeCity) || 'Delhi';
   const [compareCity, setCompareCity] = useState(firstOther);

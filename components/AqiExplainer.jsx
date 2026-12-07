@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { calculateUsAqi, getUsAqiLevel, getAqiLevel } from '../utils/aqi.js';
+import Icon from './Icon.jsx';
 
 const SUGGESTIONS = [
   'Why is US AQI higher?',
@@ -35,7 +36,7 @@ function answer(q, ctx) {
   if (has('epa', 'us aqi', 'america', 'usa'))
     return 'US AQI is made by the US Environmental Protection Agency (EPA). It has 6 levels: Good (0–50), Moderate (51–100), Unhealthy for Sensitive Groups (101–150), Unhealthy (151–200), Very Unhealthy (201–300) and Hazardous (301–500).';
   if (has('switch', 'change', 'toggle', 'button'))
-    return 'Use the 🇮🇳 India AQI / 🇺🇸 US AQI button next to AirBuddy on the air-quality card. The main gauge will switch between the two.';
+    return 'Use the India AQI / US AQI button next to AirBuddy on the air-quality card. The main gauge will switch between the two.';
   if (has('what is aqi', 'aqi mean', 'meaning', 'aqi'))
     return 'AQI (Air Quality Index) turns complicated pollution measurements into one simple number from 0 to 500. A lower number means cleaner air. Each country picks its own cut-off points, which is why India and US AQI can differ.';
   if (has('hi', 'hello', 'hey'))
@@ -56,15 +57,15 @@ const IN_BANDS = [[50, 'Good'], [100, 'Satisfactory'], [200, 'Moderate'], [300, 
 const US_BANDS = [[50, 'Good'], [100, 'Moderate'], [150, 'Sensitive'], [200, 'Unhealthy'], [300, 'Very Unhealthy'], [500, 'Hazardous']]
   .map(([max, name]) => ({ max, name, color: getUsAqiLevel(max).color }));
 
-const PRESETS = [['🌿 Clean day', 12], ['🏙️ Typical city', 45], ['🌫️ Smoggy', 110], ['🎆 Post-Diwali', 260]];
+const PRESETS = [['leaf', 'Clean day', 12], ['city', 'Typical city', 45], ['fog', 'Smoggy', 110], ['fireworks', 'Post-Diwali', 260]];
 
 const SCALES = {
   in: {
-    flag: '🇮🇳', name: 'India AQI', src: 'Central Pollution Control Board (CPCB)', bands: IN_BANDS,
+    flag: 'flag-in', name: 'India AQI', src: 'Central Pollution Control Board (CPCB)', bands: IN_BANDS,
     facts: ['Tuned for Indian conditions, so less strict', 'PM2.5 up to 60 µg/m³ is still “Satisfactory”', 'Looks at up to 8 pollutants', 'Best for matching Indian news and government alerts'],
   },
   us: {
-    flag: '🇺🇸', name: 'US AQI', src: 'US Environmental Protection Agency (EPA)', bands: US_BANDS,
+    flag: 'flag-us', name: 'US AQI', src: 'US Environmental Protection Agency (EPA)', bands: US_BANDS,
     facts: ['Stricter, so it warns you earlier', 'PM2.5 of 35 µg/m³ is already “Unhealthy for Sensitive Groups”', 'Used by most global air-quality apps', 'Best for sensitive people and comparing countries'],
   },
 };
@@ -143,11 +144,11 @@ function AqiCompare({ liveIn, liveUs }) {
 }
 
 function verdict(usAqi) {
-  if (usAqi <= 50) return ['😊', 'Great air for everyone'];
-  if (usAqi <= 100) return ['🙂', 'Fine for most people'];
-  if (usAqi <= 150) return ['😐', 'Sensitive people: take it easy outside'];
-  if (usAqi <= 200) return ['😷', 'Limit time outdoors'];
-  return ['🚫', 'Stay indoors if you can'];
+  if (usAqi <= 50) return ['smile', 'Great air for everyone'];
+  if (usAqi <= 100) return ['smile-slight', 'Fine for most people'];
+  if (usAqi <= 150) return ['meh', 'Sensitive people: take it easy outside'];
+  if (usAqi <= 200) return ['mask', 'Limit time outdoors'];
+  return ['ban', 'Stay indoors if you can'];
 }
 
 function ScoreCard({ k, aqi, cat, color, open, onToggle }) {
@@ -159,10 +160,10 @@ function ScoreCard({ k, aqi, cat, color, open, onToggle }) {
   return (
     <div className={`ac-score ${open ? 'on' : ''}`} style={{ '--c': color }}>
       <button type="button" className="ac-score-head" onClick={onToggle} aria-expanded={open}>
-        <small>{SCALES[k].flag} {SCALES[k].name}</small>
+        <small><Icon name={SCALES[k].flag} /> {SCALES[k].name}</small>
         <b>{aqi}</b>
         <span>{cat}</span>
-        <em className="ac-more">{open ? 'Hide levels ▴' : 'See all levels ▾'}</em>
+        <em className="ac-more">{open ? 'Hide levels' : 'See all levels'} <Icon name={open ? 'chevron-up' : 'chevron-down'} /></em>
       </button>
       <div className="ac-bar" onMouseLeave={() => setHov(null)}>
         {segs.map((b) => (
@@ -190,7 +191,7 @@ function AqiSimple({ livePm, liveIn, liveUs, place }) {
   const usAqi = pm == null ? liveUs : calculateUsAqi(pm, 0);
   const inLvl = getAqiLevel(inAqi);
   const usLvl = getUsAqiLevel(usAqi);
-  const [emoji, msg] = verdict(usAqi);
+  const [verdictIcon, msg] = verdict(usAqi);
   const [open, setOpen] = useState(null);
   const tog = (k) => setOpen((o) => (o === k ? null : k));
   return (
@@ -201,19 +202,19 @@ function AqiSimple({ livePm, liveIn, liveUs, place }) {
         <ScoreCard k="us" aqi={usAqi} cat={usLvl.category} color={usLvl.color} open={open === 'us'} onToggle={() => tog('us')} />
         <div className="ac-vs" aria-hidden="true">=</div>
       </div>
-      <div className="ac-verdict"><span>{emoji}</span><b>{msg}</b></div>
+      <div className="ac-verdict"><span><Icon name={verdictIcon} /></span><b>{msg}</b></div>
       <div className="ac-use">
-        <div><b>🇮🇳 Use India AQI</b> to match Indian news and government alerts.</div>
-        <div><b>🇺🇸 Use US AQI</b> if you have asthma, kids or elders — it warns earlier.</div>
+        <div><b><Icon name="flag-in" /> Use India AQI</b> to match Indian news and government alerts.</div>
+        <div><b><Icon name="flag-us" /> Use US AQI</b> if you have asthma, kids or elders — it warns earlier.</div>
       </div>
       <details className="ac-sim">
-        <summary>🎚️ Play with it: see how both numbers change</summary>
+        <summary><Icon name="sliders" /> Play with it: see how both numbers change</summary>
         <input aria-label="PM2.5 level" type="range" min="0" max="300" value={pm ?? Math.round(livePm)} onChange={(e) => setPm(+e.target.value)} />
         <div className="ac-presets">
-          {PRESETS.map(([label, v]) => (
-            <button key={v} type="button" className={pm === v ? 'on' : ''} onClick={() => setPm(v)}>{label}</button>
+          {PRESETS.map(([icon, label, v]) => (
+            <button key={v} type="button" className={pm === v ? 'on' : ''} onClick={() => setPm(v)}><Icon name={icon} /> {label}</button>
           ))}
-          {pm != null && <button type="button" className="ac-reset" onClick={() => setPm(null)}>↺ Back to live</button>}
+          {pm != null && <button type="button" className="ac-reset" onClick={() => setPm(null)}><Icon name="reset" /> Back to live</button>}
         </div>
       </details>
     </div>
@@ -231,7 +232,7 @@ export default function AqiExplainer({ data, location }) {
   };
 
   const [msgs, setMsgs] = useState([
-    { from: 'bot', text: 'Hi! I\'m AirBuddy 🌬️ Ask me anything: weather in any city, air quality, health tips, or India vs US AQI.' },
+    { from: 'bot', text: 'Hi! I\'m AirBuddy. Ask me anything: weather in any city, air quality, health tips, or India vs US AQI.' },
   ]);
   const [input, setInput] = useState('');
   const logRef = useRef(null);
@@ -258,9 +259,10 @@ export default function AqiExplainer({ data, location }) {
       });
       const json = await res.json();
       reply = json.reply || null;
+      if (!reply) console.warn('[AirBuddy] AI unavailable:', res.status, json.error);
     } catch { reply = null; }
     // Offline fallback when the AI server isn't available
-    if (!reply) reply = answer(q, ctx);
+    if (!reply) reply = `${answer(q, ctx)}\n\n(Offline answer: the AI assistant is unavailable right now.)`;
     setMsgs((m) => [...m, { from: 'bot', text: reply }]);
     setBusy(false);
   }
@@ -268,7 +270,7 @@ export default function AqiExplainer({ data, location }) {
   return (
     <section className="card aqi-learn">
       <div className="aqi-chat">
-        <h3>💬 Ask AirBuddy</h3>
+        <h3><Icon name="message" /> Ask AirBuddy</h3>
         <div className="chat-log" ref={logRef} aria-live="polite">
           {msgs.map((m, i) => (
             <div key={i} className={`chat-msg ${m.from}`}>{m.text}</div>

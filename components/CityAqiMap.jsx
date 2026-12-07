@@ -10,6 +10,7 @@ import { calculateIndiaAQI } from '../services/airQualityService.js';
 const STEPS = [-2, -1, 0, 1, 2];
 const SPACING = 0.055;
 // Deterministic jitter so points look like scattered stations, not a rigid grid
+const esc = (s) => String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 const jitter = (a, b, k) => (Math.sin(a * 12.9898 + b * 78.233 + k) * 43758.5453 % 1) * 0.45;
 
 async function getJson(url) {
@@ -69,6 +70,40 @@ export default function CityAqiMap({ city }) {
         const map = mapRef.current;
         map.invalidateSize();
         map.setView([lat, lon], 11, { animate: false });
+        const placeName = [place.name, place.admin1, place.country].filter(Boolean).join(', ');
+        const summarise = (values) => ({ min: Math.min(...values), max: Math.max(...values), avg: Math.round(values.reduce((s, v) => s + v, 0) / values.length), count: values.length });
+
+        // 1) Real monitoring stations nearby (CPCB etc.), when the server has a station-data key
+        let stations = null;
+        try {
+          const r = await fetch(`/api/air/near?lat=${lat}&lon=${lon}`);
+          if (r.ok) stations = (await r.json()).stations;
+        } catch { /* fall back to model grid */ }
+        if (cancelled) return;
+        if (stations?.length) {
+          const layer = layerRef.current;
+          layer.clearLayers();
+          const values = [];
+          stations.forEach((st) => {
+            const aqi = calculateIndiaAQI(st.pm25 ?? 0, st.pm10 ?? 0, 0);
+            if (!aqi || st.lat == null) return;
+            values.push(aqi);
+            const level = getAqiLevel(aqi);
+            const icon = L.divIcon({ className: 'city-aqi-pin', html: `<span style="--pin:${level.gaugeColor}">${aqi}</span>`, iconSize: [42, 42], iconAnchor: [21, 21] });
+            const when = st.time ? new Date(st.time).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '';
+            L.marker([st.lat, st.lon], { icon, title: `${st.name}: AQI ${aqi}` })
+              .bindPopup(`<b>AQI ${aqi}</b> · ${level.category}<br><small>${esc(st.name)}<br>PM2.5 ${st.pm25 ?? '–'} · PM10 ${st.pm10 ?? '–'} µg/m³${when ? ` · ${when}` : ''}</small>`)
+              .addTo(layer);
+          });
+          if (values.length) {
+            const b = L.latLngBounds(stations.filter((st) => st.lat != null).map((st) => [st.lat, st.lon]).concat([[lat, lon]]));
+            map.fitBounds(b.pad(0.15), { maxZoom: 12, animate: false });
+            setState({ status: 'ready', mode: 'station', place: placeName, stats: summarise(values) });
+            return;
+          }
+        }
+
+        // 2) Fallback: model estimate on a grid of points
 
         const pts = [];
         for (const a of STEPS) for (const b of STEPS) pts.push([lat + (a + (a || b ? jitter(a, b, 1) : 0)) * SPACING, lon + (b + (a || b ? jitter(a, b, 2) : 0)) * SPACING * 1.15]);
@@ -102,20 +137,11 @@ export default function CityAqiMap({ city }) {
             iconAnchor: [21, 21],
           });
           L.marker(pts[i], { icon, title: `AQI ${aqi} · ${level.category}`, zIndexOffset: isCentre ? 1000 : 0 })
-            .bindPopup(`<b>AQI ${aqi}</b> · ${level.category}<br><small>${isCentre ? place.name + ' centre' : 'Nearby point'} · PM2.5 ${Math.round(c.pm2_5 || 0)} µg/m³</small>`)
+            .bindPopup(`<b>AQI ${aqi}</b> · ${level.category}<br><small>${isCentre ? esc(place.name) + ' centre' : 'Nearby point'} · PM2.5 ${Math.round(c.pm2_5 || 0)} µg/m³</small>`)
             .addTo(layer);
         });
         if (!values.length) throw new Error('no data');
-        setState({
-          status: 'ready',
-          place: [place.name, place.admin1, place.country].filter(Boolean).join(', '),
-          stats: {
-            min: Math.min(...values),
-            max: Math.max(...values),
-            avg: Math.round(values.reduce((s, v) => s + v, 0) / values.length),
-            count: values.length,
-          },
-        });
+        setState({ status: 'ready', mode: 'model', place: placeName, stats: summarise(values) });
       } catch {
         if (!cancelled) setState({ status: 'error', place: city, stats: null });
       }
@@ -130,7 +156,12 @@ export default function CityAqiMap({ city }) {
       <div className="city-map-head">
         <div>
           <h2>Regional AQI Map</h2>
-          <p className="sub">Live model readings at points about 6 km apart across a ~25 km area around {state.place || city || 'your city'}. Nearby points can share a value because the air-quality model works on a coarser grid. Click the map (or hold Ctrl) to zoom.</p>
+          <p className="sub">
+            {state.mode === 'station'
+              ? <>India AQI at {state.stats?.count} official ground monitoring stations around {state.place || city}, live. Click a pin for the station name and readings.</>
+              : <>Model estimates (no ground stations found) at points about 6 km apart around {state.place || city || 'your city'}. Model values can read lower than official stations in Indian cities.</>}
+            {' '}Click the map (or hold Ctrl) to zoom.
+          </p>
         </div>
         {state.stats && (
           <div className="city-map-stats">

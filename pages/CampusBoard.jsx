@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { getAqiLevel } from '../utils/aqi.js';
+import Icon from '../components/Icon.jsx';
 
 const STORE_KEY = 'airawareCampusEvents';
 const TYPES = {
-  walk: { icon: '🚶', label: 'Walk', strenuous: false },
-  run: { icon: '🏃', label: 'Run / Jog', strenuous: true },
-  cycle: { icon: '🚴', label: 'Cycling', strenuous: true },
-  sports: { icon: '⚽', label: 'Sports', strenuous: true },
-  meetup: { icon: '🤝', label: 'Meet-up', strenuous: false },
-  cleanup: { icon: '🌱', label: 'Green drive', strenuous: false },
-  other: { icon: '✏️', label: 'Other', strenuous: false },
+  walk: { icon: 'walk', label: 'Walk', strenuous: false },
+  run: { icon: 'run', label: 'Run / Jog', strenuous: true },
+  cycle: { icon: 'bike', label: 'Cycling', strenuous: true },
+  sports: { icon: 'ball', label: 'Sports', strenuous: true },
+  meetup: { icon: 'handshake', label: 'Meet-up', strenuous: false },
+  cleanup: { icon: 'sprout', label: 'Green drive', strenuous: false },
+  other: { icon: 'pencil', label: 'Other', strenuous: false },
 };
 
 // Default activity name filled in when a type is picked
@@ -150,7 +151,7 @@ export default function CampusBoard({ data, location }) {
           <div className="board-types" role="radiogroup" aria-label="Activity type">
             {Object.entries(TYPES).map(([key, t]) => (
               <button key={key} type="button" role="radio" aria-checked={form.type === key} className={form.type === key ? 'on' : ''} onClick={() => pickType(key)}>
-                <span aria-hidden="true">{t.icon}</span>{t.label}
+                <span aria-hidden="true"><Icon name={t.icon} /></span>{t.label}
               </button>
             ))}
           </div>
@@ -196,11 +197,11 @@ export default function CampusBoard({ data, location }) {
               const lvl = f?.aqi ? getAqiLevel(f.aqi) : null;
               return (
                 <article key={ev.id} className={`board-event tone-${v?.tone || 'none'}`}>
-                  <span className="board-icon" aria-hidden="true">{t.icon}</span>
+                  <span className="board-icon" aria-hidden="true"><Icon name={t.icon} /></span>
                   <div className="board-info">
                     <b>{ev.name}</b>
-                    <small>{formatWhen(ev)}{ev.place ? ` · 📍 ${ev.place}` : ''}</small>
-                    <small className="board-going">👥 {ev.going} going{ev.mine ? ' · posted by you' : ''}</small>
+                    <small>{formatWhen(ev)}{ev.place && <> · <Icon name="map-pin" /> {ev.place}</>}</small>
+                    <small className="board-going"><Icon name="users" /> {ev.going} going{ev.mine ? ' · posted by you' : ''}</small>
                   </div>
                   <div className="board-air">
                     {lvl ? (
@@ -214,8 +215,8 @@ export default function CampusBoard({ data, location }) {
                     )}
                   </div>
                   <div className="board-actions">
-                    <button type="button" className={`board-join ${ev.joined ? 'on' : ''}`} onClick={() => toggleJoin(ev.id)}>{ev.joined ? '✓ Going' : 'Join'}</button>
-                    {ev.mine && <button type="button" className="board-del" onClick={() => remove(ev.id)} aria-label={`Delete ${ev.name}`}>✕</button>}
+                    <button type="button" className={`board-join ${ev.joined ? 'on' : ''}`} onClick={() => toggleJoin(ev.id)}>{ev.joined ? <><Icon name="check" /> Going</> : 'Join'}</button>
+                    {ev.mine && <button type="button" className="board-del" onClick={() => remove(ev.id)} aria-label={`Delete ${ev.name}`}><Icon name="x" /></button>}
                   </div>
                 </article>
               );

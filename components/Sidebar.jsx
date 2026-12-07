@@ -1,11 +1,13 @@
+import Icon from './Icon.jsx';
+
 const navigation = [
-  { id: 'overview', icon: '⌂', label: 'Live Monitoring' },
-  { id: 'planner', icon: '◷', label: 'Outdoor planner' },
-  { id: 'compare', icon: '⇄', label: 'Compare places' },
-  { id: 'campus', icon: '▦', label: 'Campus board' },
-  { id: 'insights', icon: '⌁', label: 'Air insights' },
-  { id: 'aqi-guide', icon: '⇋', label: 'India vs US AQI' },
-  { id: 'learn', icon: '✳', label: 'Learn' },
+  { id: 'overview', icon: 'home', label: 'Live Monitoring' },
+  { id: 'planner', icon: 'clock', label: 'Outdoor planner' },
+  { id: 'compare', icon: 'compare', label: 'Compare places' },
+  { id: 'campus', icon: 'calendar', label: 'Campus board' },
+  { id: 'insights', icon: 'chart', label: 'Air insights' },
+  { id: 'aqi-guide', icon: 'scale', label: 'India vs US AQI' },
+  { id: 'learn', icon: 'book', label: 'Learn' },
 ];
 
 export default function Sidebar({ activePage, onNavigate }) {
@@ -19,7 +21,7 @@ export default function Sidebar({ activePage, onNavigate }) {
           className={`nav-btn ${activePage === item.id ? 'active' : ''}`}
           onClick={() => onNavigate(item.id)}
         >
-          <span className="ico">{item.icon}</span>{item.label}
+          <span className="ico"><Icon name={item.icon} /></span>{item.label}
         </button>
       ))}
 
