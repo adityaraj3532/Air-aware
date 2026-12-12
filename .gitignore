@@ -5,5 +5,3 @@ dist-ssr
 .DS_Store
 package-lock-backup.json
 .env
-node_modules
-dist

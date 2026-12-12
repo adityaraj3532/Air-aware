@@ -139,6 +139,7 @@ const US_LEVELS = [
 ];
 
 export function getUsAqiLevel(aqi) {
-  const [, category, color] = US_LEVELS.find(([max]) => aqi <= max);
+  const v = Number(aqi) || 0;
+  const [, category, color] = US_LEVELS.find(([max]) => v <= max);
   return { category, color };
 }

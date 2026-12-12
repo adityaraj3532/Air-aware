@@ -41,7 +41,7 @@ export default function WeekTrend({ weekly = [], todayAqi }) {
 
   const peak = Math.max(...days.map((d) => d.aqi), todayAqi || 0);
   const top = BANDS.find((b) => b.v >= peak * 1.1)?.v || 500;
-  const iw = W - PAD.l - PAD.r, ih = H - PAD.t - PAD.b;
+  const iw = Math.max(40, W - PAD.l - PAD.r), ih = Math.max(40, H - PAD.t - PAD.b);
   const x = (i) => PAD.l + (days.length === 1 ? iw / 2 : (i * iw) / (days.length - 1));
   const y = (v) => PAD.t + ih - (v / top) * ih;
   const pts = days.map((d, i) => [x(i), y(d.aqi)]);
@@ -106,7 +106,7 @@ export default function WeekTrend({ weekly = [], todayAqi }) {
 
         {h && (
           <div className="wt-tip" style={{ left: `${(pts[hover][0] / W) * 100}%`, top: `${(pts[hover][1] / H) * 100}%` }}>
-            <small>{hover === 0 ? 'Today' : h.day}{h.date ? ` · ${new Date(h.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</small>
+            <small>{hover === 0 ? 'Today' : h.day}{h.date ? ` · ${new Date(`${h.date}T00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</small>
             <b style={{ color: getAqiLevel(h.aqi).gaugeColor }}>{h.aqi}</b>
             <span>{getAqiLevel(h.aqi).category}</span>
           </div>

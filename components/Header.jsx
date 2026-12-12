@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cityNames } from '../data/airQualityData.js';
 import { getInitials } from '../utils/aqi.js';
+import Icon from './Icon.jsx';
 
 export default function Header({
   user,
@@ -75,10 +76,10 @@ export default function Header({
           aria-label={isSidebarOpen ? 'Collapse sidebar' : 'Expand sidebar'}
           title={isSidebarOpen ? 'Dissolve / hide sidebar' : 'Show sidebar'}
         >
-          {isSidebarOpen ? '⇤' : '☰'}
+          <Icon name={isSidebarOpen ? 'panel-close' : 'menu'} />
         </button>
         <div className="brand">
-          <div className="brand-mark">≋</div>
+          <div className="brand-mark"><Icon name="wind" /></div>
           <div>Air<span>Aware</span></div>
         </div>
       </div>
@@ -118,7 +119,7 @@ export default function Header({
                   onMouseDown={(e) => { e.preventDefault(); choose(item); }}
                   onMouseEnter={() => setActive(i)}
                 >
-                  <span className="suggest-pin" aria-hidden="true">📍</span>
+                  <span className="suggest-pin" aria-hidden="true"><Icon name="map-pin" /></span>
                   <span className="suggest-text"><b>{item.name}</b><small>{item.detail}</small></span>
                   {item.code && <span className="suggest-code">{item.code}</span>}
                 </li>
@@ -133,7 +134,7 @@ export default function Header({
       <div className="top-right">
 
         <label className="select-wrap">
-          ⌖{' '}
+          <Icon name="crosshair" />{' '}
           <select value={selectedCity} onChange={(event) => onCityChange(event.target.value)} aria-label="Quick select city">
             {(selectedCity && !cityNames.includes(selectedCity) ? [selectedCity, ...cityNames] : cityNames)
               .map((city) => <option key={city} value={city}>{city}</option>)}
@@ -147,15 +148,14 @@ export default function Header({
           aria-label={`Switch to ${themeMode === 'dark' ? 'light' : 'dark'} mode`}
           title={`Switch to ${themeMode === 'dark' ? 'light' : 'dark'} mode`}
         >
-          <span className="theme-mode-icon">{themeMode === 'dark' ? '☀️' : '🌙'}</span>
-          <span className="theme-mode-text">{themeMode === 'dark' ? 'Light' : 'Dark'}</span>
+          <span className="theme-mode-icon"><Icon name={themeMode === 'dark' ? 'sun' : 'moon'} /></span>
         </button>
 
         {user ? (
           <button className="profile-trigger" type="button" onClick={onOpenProfile} aria-label="Open user profile">
             <span className="avatar">{getInitials(user.name)}</span>
             <span className="profile-trigger-name">{user.name?.split(' ')[0]}</span>
-            <span className="chevron">⌄</span>
+            <span className="chevron"><Icon name="chevron-down" /></span>
           </button>
         ) : (
           <button className="login-btn" type="button" onClick={onOpenLogin}>

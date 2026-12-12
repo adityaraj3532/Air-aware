@@ -2,6 +2,7 @@ import { weekValues } from '../data/airQualityData.js';
 import { getAqiLevel } from '../utils/aqi.js';
 import WeatherCard from '../components/WeatherCard.jsx';
 import WeekTrend from '../components/WeekTrend.jsx';
+import Icon from '../components/Icon.jsx';
 
 export default function Insights({ data, location }) {
   const hourly = data?.hourly?.length ? data.hourly : [
@@ -21,7 +22,7 @@ export default function Insights({ data, location }) {
 
   function downloadReport() {
     const csv = [
-      'Location,AQI,Category,PM2.5 (ug/m3),PM10 (ug/m3),NO2 (ppb),O3 (ug/m3),SO2 (ug/m3),CO (ug/m3),Source,Timestamp',
+      'Location,AQI,Category,PM2.5 (ug/m3),PM10 (ug/m3),NO2 (ug/m3),O3 (ug/m3),SO2 (ug/m3),CO (ug/m3),Source,Timestamp',
       `"${data.fullLocation || location}",${data.aqi},"${data.status}",${data.pm25},${data.pm10},${data.no2},${data.o3 ?? 'N/A'},${data.so2 ?? 'N/A'},${data.co ?? 'N/A'},"${data.isLive ? 'Live Open-Meteo API' : 'Sample'}",${new Date().toISOString()}`,
       '',
       'Hourly Forecast (Next 24h)',
@@ -33,9 +34,9 @@ export default function Insights({ data, location }) {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = `airaware-report-${location.toLowerCase().replace(/\s+/g, '-')}.csv`;
+    anchor.download = `airaware-report-${String(data.location || location || 'city').toLowerCase().replace(/\s+/g, '-')}.csv`;
     anchor.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
@@ -49,7 +50,7 @@ export default function Insights({ data, location }) {
           </p>
         </div>
         <button className="primary" type="button" onClick={downloadReport}>
-          ↓ Download air report
+          <Icon name="download" /> Download air report
         </button>
       </div>
 
@@ -70,9 +71,9 @@ export default function Insights({ data, location }) {
               </div>
             </div>
             <div className="wx-stats">
-              <div><span aria-hidden="true">🫁</span><small>PM2.5</small><b>{data.pm25} µg/m³</b></div>
-              <div><span aria-hidden="true">🌫️</span><small>PM10</small><b>{data.pm10} µg/m³</b></div>
-              <div><span aria-hidden="true">🚗</span><small>NO₂</small><b>{data.no2} µg/m³</b></div>
+              <div><span aria-hidden="true"><Icon name="lungs" /></span><small>PM2.5</small><b>{data.pm25} µg/m³</b></div>
+              <div><span aria-hidden="true"><Icon name="fog" /></span><small>PM10</small><b>{data.pm10} µg/m³</b></div>
+              <div><span aria-hidden="true"><Icon name="car" /></span><small>NO₂</small><b>{data.no2} µg/m³</b></div>
             </div>
           </div>
         </div>
@@ -80,11 +81,11 @@ export default function Insights({ data, location }) {
 
       <div className="ins-kpis">
         <div className="ins-kpi" style={{ '--k': getAqiLevel(lowest.aqi).gaugeColor }}>
-          <span className="ins-kpi-icon" aria-hidden="true">🌿</span>
+          <span className="ins-kpi-icon" aria-hidden="true"><Icon name="leaf" /></span>
           <div><small>Cleanest hour ahead</small><b>{lowest.time}</b><span>AQI {lowest.aqi} · {getAqiLevel(lowest.aqi).category}</span></div>
         </div>
         <div className="ins-kpi" style={{ '--k': getAqiLevel(highest.aqi).gaugeColor }}>
-          <span className="ins-kpi-icon" aria-hidden="true">⚠️</span>
+          <span className="ins-kpi-icon" aria-hidden="true"><Icon name="alert" /></span>
           <div><small>Most polluted hour</small><b>{highest.time}</b><span>AQI {highest.aqi} · {getAqiLevel(highest.aqi).category}</span></div>
         </div>
       </div>
@@ -92,7 +93,7 @@ export default function Insights({ data, location }) {
       <div className="card panel" style={{ marginTop: 17 }}>
         <div className="ins-head">
           <h2>Next 24 hours</h2>
-          <small>Scroll for more →</small>
+          <small>Scroll for more <Icon name="arrow-right" /></small>
         </div>
         <div className="ins-hours">
           {hourly.map((item, i) => {

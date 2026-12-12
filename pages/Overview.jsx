@@ -5,6 +5,7 @@ import AirBuddy from '../components/AirBuddy.jsx';
 import IndiaAirMap from '../components/IndiaAirMap.jsx';
 import CityAqiMap from '../components/CityAqiMap.jsx';
 import { getAqiLevel, calculateUsAqi, getUsAqiLevel } from '../utils/aqi.js';
+import Icon from '../components/Icon.jsx';
 
 export default function Overview({ data, location, onNavigate, onSelectCity, aqiStandard = 'IN', onToggleAqiStandard }) {
   const aqiLevel = getAqiLevel(data.aqi);
@@ -15,6 +16,9 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
   const shownAqi = isUs ? usAqi : data.aqi;
   const shownColor = isUs ? usLevel.color : aqiLevel.gaugeColor;
   const shownStatus = isUs ? usLevel.category : data.status;
+  // Latest-hour reading, shown under the 24-hour average
+  const nowAqi = data.now ? (isUs ? calculateUsAqi(data.now.pm25, data.now.pm10) : data.now.aqi) : null;
+  const nowColor = nowAqi == null ? undefined : isUs ? getUsAqiLevel(nowAqi).color : getAqiLevel(nowAqi).gaugeColor;
 
   // Extract up to 6 sample points from hourly forecast for the visual curve
   const hourlyPoints = data?.hourly?.length >= 6
@@ -63,16 +67,16 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
           </div>
         </div>
         <div className="updated">
-          ◷ &nbsp; {data.isLive ? `Live API · Updated ${data.lastUpdated}` : 'Sample data view'}
+          <Icon name="clock" /> &nbsp; {data.isLive ? `Live API · Updated ${data.lastUpdated}` : 'Sample data view'}
         </div>
       </div>
 
       <div className="grid hero-grid">
         <article className="card aqi-card">
           <div className="card-top">
-            <h2 className="card-title">Air quality right now</h2>
+            <h2 className="card-title">{data.averaging === '24h' ? 'Air quality · 24-hour average' : 'Air quality right now'}</h2>
             <span className={`tag ${data.isLive ? 'green' : ''}`}>
-              {data.isLive ? '● LIVE API' : 'SAMPLE VIEW'}
+              {!data.isLive ? 'SAMPLE VIEW' : data.source?.type === 'station' ? '● LIVE STATION' : '● MODEL ESTIMATE'}
             </span>
           </div>
           <div className="aqi-main">
@@ -80,27 +84,44 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
             <div>
               <p className="status" style={{ color: shownColor }}>
                 {shownStatus}
-                <span className="status-city">📍 {data.location || location}</span>
+                <span className="status-city"><Icon name="map-pin" /> {data.location || location}</span>
               </p>
+              {nowAqi != null && (
+                <p className="aqi-now">
+                  <span className="aqi-now-dot" style={{ background: nowColor }} />
+                  Right now (latest hour): <b style={{ color: nowColor }}>{nowAqi}</b>
+                  <span className="aqi-now-hint">{nowAqi < shownAqi - 5 ? 'cleaner than the 24-h average' : nowAqi > shownAqi + 5 ? 'worse than the 24-h average' : 'about the same'}</span>
+                </p>
+              )}
               <p className="status-desc">{data.msg}</p>
             </div>
             <div className="buddy-wrap">
               <AirBuddy levelKey={aqiLevel.key} color={aqiLevel.gaugeColor} />
               <div className="aqi-switch" role="group" aria-label="AQI standard">
-                <button type="button" className={!isUs ? 'on' : ''} onClick={() => isUs && onToggleAqiStandard?.()}>🇮🇳 India AQI</button>
-                <button type="button" className={isUs ? 'on' : ''} onClick={() => !isUs && onToggleAqiStandard?.()}>🇺🇸 US AQI</button>
+                <button type="button" className={!isUs ? 'on' : ''} onClick={() => isUs && onToggleAqiStandard?.()}><Icon name="flag-in" /> India AQI</button>
+                <button type="button" className={isUs ? 'on' : ''} onClick={() => !isUs && onToggleAqiStandard?.()}><Icon name="flag-us" /> US AQI</button>
               </div>
             </div>
           </div>
           <details className="aqi-explain">
-            <summary>ⓘ Showing {isUs ? 'US' : 'India'} AQI ({isUs ? 'US' : 'India'} {isUs ? usAqi : data.aqi} · {isUs ? 'India' : 'US'} {isUs ? data.aqi : usAqi}). Why are they different?</summary>
+            <summary><Icon name="info" /> Showing {isUs ? 'US' : 'India'} AQI ({isUs ? 'US' : 'India'} {isUs ? usAqi : data.aqi} · {isUs ? 'India' : 'US'} {isUs ? data.aqi : usAqi}). Why are they different?</summary>
             <p><b>Same air, different rulers.</b> Both turn pollution into a 0–500 score, but each country uses its own scale.</p>
             <ul>
-              <li><b>🇮🇳 India AQI (CPCB):</b> made for Indian conditions. Up to 60 µg/m³ of PM2.5 still counts as “Satisfactory”. Six levels: Good, Satisfactory, Moderate, Poor, Very Poor, Severe.</li>
-              <li><b>🇺🇸 US AQI (EPA):</b> stricter. Just 35 µg/m³ of PM2.5 already reaches “Unhealthy for Sensitive Groups”. Six levels: Good, Moderate, Unhealthy for Sensitive Groups, Unhealthy, Very Unhealthy, Hazardous.</li>
+              <li><b><Icon name="flag-in" /> India AQI (CPCB):</b> made for Indian conditions. Up to 60 µg/m³ of PM2.5 still counts as “Satisfactory”. Six levels: Good, Satisfactory, Moderate, Poor, Very Poor, Severe.</li>
+              <li><b><Icon name="flag-us" /> US AQI (EPA):</b> stricter. Just 35 µg/m³ of PM2.5 already reaches “Unhealthy for Sensitive Groups”. Six levels: Good, Moderate, Unhealthy for Sensitive Groups, Unhealthy, Very Unhealthy, Hazardous.</li>
             </ul>
             <p>So the <b>US number is usually higher</b> for the same air. Use India AQI to compare with Indian news and government alerts. Use US AQI for a stricter health view or to compare with other countries.</p>
           </details>
+          {data.isLive && data.source && (
+            <p className={`data-source ${data.source.type}`}>
+              <Icon name={data.source.type === 'station' ? 'map-pin' : 'info'} />{' '}
+              {data.source.type === 'station' ? (
+                <>{data.source.count > 1 ? <>Median of <b>{data.source.count} ground monitoring stations</b> within 20 km (nearest: {data.source.name})</> : <>Ground monitoring station: <b>{data.source.name}</b>{data.source.distanceKm != null ? ` · ${data.source.distanceKm} km away` : ''}</>}{data.source.time ? ` · latest reading ${new Date(data.source.time).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}` : ''}. The 24-hour average and forecast are calibrated to these stations' readings from the last day.</>
+              ) : (
+                <>No ground station nearby, so this is a <b>satellite/model estimate</b>. It can read lower than official stations in Indian cities.</>
+              )}
+            </p>
+          )}
           <div className="pollutants">
             <div className="pollutant">
               <span>PM2.5</span>
@@ -139,7 +160,7 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
           <div className="card-heading">
             <h2>Today’s air outlook</h2>
             <button className="text-link" type="button" onClick={() => onNavigate('insights')}>
-              View insights ↗
+              View insights <Icon name="arrow-up-right" />
             </button>
           </div>
           <p className="sub">
@@ -167,7 +188,7 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
             ))}
           </div>
           <div className="best-time">
-            ✦{' '}
+            <Icon name="sparkle" />{' '}
             <span>
               <b>Better window:</b>{' '}
               {data.bestSlot
@@ -197,7 +218,7 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
           <div className="advisory-titlerow">
             <strong>{data.status} air quality — {aqiLevel.guide}</strong>
             <button type="button" className={`week-toggle ${showWeek ? 'on' : ''}`} onClick={() => setShowWeek((v) => !v)} aria-expanded={showWeek}>
-              {showWeek ? 'Hide weekly trend' : 'Show weekly trend'} <span aria-hidden="true">{showWeek ? '▴' : '▾'}</span>
+              {showWeek ? 'Hide weekly trend' : 'Show weekly trend'} <Icon name={showWeek ? 'chevron-up' : 'chevron-down'} />
             </button>
           </div>
           <p>{data.msg}</p>
@@ -223,7 +244,7 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
           return (
             <section key={grp.tone} className={`guide-group tone-${grp.tone} ${current ? 'current' : ''}`}>
               <header className="guide-group-head">
-                <span className="guide-group-icon" aria-hidden="true">{grp.symbol}</span>
+                <span className="guide-group-icon" aria-hidden="true"><Icon name={grp.symbol} /></span>
                 <div>
                   <h3>{grp.label}</h3>
                   <small>India AQI {grp.range}</small>
@@ -233,7 +254,7 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
               <ul>
                 {getGuidance(grp.sample).map((g) => (
                   <li key={g.title}>
-                    <span className="guide-icon" aria-hidden="true">{g.icon}</span>
+                    <span className="guide-icon" aria-hidden="true"><Icon name={g.icon} /></span>
                     <div>
                       <div className="guide-row-top"><b>{g.title}</b><span className="guide-badge">{g.badge}</span></div>
                       <p>{g.text}</p>
@@ -247,7 +268,7 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
       </div>
 
       <p className="footer-note">
-        Data powered by Open-Meteo Air Quality & Geocoding API with CPCB India AQI breakpoints.
+        Current readings from official ground stations (CPCB and others) via the World Air Quality Index project, where available; forecasts from Open-Meteo (CAMS), scaled to the station. India AQI uses CPCB breakpoints.
       </p>
     </section>
   );
@@ -256,27 +277,27 @@ export default function Overview({ data, location, onNavigate, onSelectCity, aqi
 // Level-aware tips: tone = safe | caution | avoid
 function getGuidance(aqi) {
   const t = aqi <= 100 ? 'safe' : aqi <= 200 ? 'caution' : 'avoid';
-  const badge = { safe: '✓ Safe', caution: '! Caution', avoid: '✕ Avoid' };
+  const badge = { safe: 'Safe', caution: 'Caution', avoid: 'Avoid' };
   const risk = Math.max(6, Math.min(100, Math.round((aqi / 400) * 100)));
   const pick = (good, mid, bad) => (t === 'safe' ? good : t === 'caution' ? mid : bad);
   return [
-    { icon: '🏃', title: 'Outdoor Activities', tone: t, badge: badge[t], risk,
+    { icon: 'run', title: 'Outdoor Activities', tone: t, badge: badge[t], risk,
       text: aqi <= 50 ? 'Ideal for running, cycling and outdoor sports.' : pick('Good for walks and moderate workouts.', 'Sensitive groups should cut back heavy outdoor workouts.', 'Skip outdoor cardio and move your workout indoors.') },
-    { icon: '🪟', title: 'Indoor Ventilation', tone: t, badge: pick('Open windows', 'Limit airing', 'Keep closed'), risk,
+    { icon: 'window', title: 'Indoor Ventilation', tone: t, badge: pick('Open windows', 'Limit airing', 'Keep closed'), risk,
       text: pick('Open windows for fresh cross-ventilation.', 'Air out rooms early morning; close them during peak traffic.', 'Keep windows shut and seal gaps around doors.') },
-    { icon: '😷', title: 'Mask Protection', tone: t, badge: pick('Optional', 'Recommended', 'Essential'), risk,
+    { icon: 'mask', title: 'Mask Protection', tone: t, badge: pick('Optional', 'Recommended', 'Essential'), risk,
       text: pick('Masks are not needed for healthy individuals.', 'N95 masks advised for sensitive groups outdoors.', 'Wear a well-fitted N95 whenever you step out.') },
-    { icon: '🌀', title: 'Air Purifier', tone: t, badge: pick('Not needed', 'Low mode', 'Run on high'), risk,
+    { icon: 'fan', title: 'Air Purifier', tone: t, badge: pick('Not needed', 'Low mode', 'Run on high'), risk,
       text: pick('Natural airflow is enough today.', 'Run a HEPA purifier in bedrooms at night.', 'Keep HEPA purifiers on high in occupied rooms.') },
-    { icon: '👶', title: 'Kids & Elderly', tone: t, badge: badge[t], risk,
+    { icon: 'baby', title: 'Kids & Elderly', tone: t, badge: badge[t], risk,
       text: pick('Outdoor play is fine, enjoy the fresh air.', 'Shorten outdoor play; watch for coughing or wheezing.', 'Keep children and elderly indoors as much as possible.') },
-    { icon: '💧', title: 'Stay Hydrated', tone: t, badge: pick('Normal', 'Drink more', 'Drink more'), risk,
+    { icon: 'droplet', title: 'Stay Hydrated', tone: t, badge: pick('Normal', 'Drink more', 'Drink more'), risk,
       text: pick('Regular water intake is enough.', 'Extra water helps soothe throat irritation.', 'Hydrate often and rinse your eyes if they sting.') },
   ];
 }
 
 const GUIDE_GROUPS = [
-  { tone: 'safe', label: 'Safe', symbol: '✓', range: '0–100', sample: 80 },
-  { tone: 'caution', label: 'Caution', symbol: '!', range: '101–200', sample: 150 },
-  { tone: 'avoid', label: 'Avoid', symbol: '✕', range: '201+', sample: 250 },
+  { tone: 'safe', label: 'Safe', symbol: 'check', range: '0–100', sample: 80 },
+  { tone: 'caution', label: 'Caution', symbol: 'alert-circle', range: '101–200', sample: 150 },
+  { tone: 'avoid', label: 'Avoid', symbol: 'x', range: '201+', sample: 250 },
 ];

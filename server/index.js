@@ -4,6 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleChat } from './chatPlugin.js';
+import { handleAir } from './airStations.js';
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 const PORT = process.env.PORT || 3000;
@@ -18,8 +19,11 @@ async function serveFile(res, file, cache) {
 }
 
 http.createServer(async (req, res) => {
-  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  let path;
+  try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); }
+  catch { res.statusCode = 400; res.end('Bad request'); return; }
   if (path === '/api/chat') return handleChat(req, res);
+  if (path.startsWith('/api/air/')) return handleAir(req, res);
   if (path === '/healthz') { res.end('ok'); return; }
   const file = normalize(join(DIST, path));
   try {

@@ -13,6 +13,15 @@ import AqiExplainer from './components/AqiExplainer.jsx';
 import { cityData, localLocations } from './data/airQualityData.js';
 import { fetchLiveAirQuality, getFallbackData } from './services/airQualityService.js';
 import { getAqiLevel } from './utils/aqi.js';
+import Icon from './components/Icon.jsx';
+
+const CITY_KEY = 'airaware_last_city';
+function getSavedCity() {
+  try { return window.localStorage.getItem(CITY_KEY) || 'Jaipur'; } catch { return 'Jaipur'; }
+}
+function saveCity(query) {
+  try { window.localStorage.setItem(CITY_KEY, query); } catch { /* storage blocked */ }
+}
 
 function getSavedUser() {
   try {
@@ -23,14 +32,27 @@ function getSavedUser() {
   }
 }
 
+const PAGES = ['overview', 'planner', 'compare', 'campus', 'insights', 'aqi-guide', 'learn'];
+
 export default function App() {
   const [user, setUser] = useState(getSavedUser);
   const [showProfile, setShowProfile] = useState(false);
   const [showLogin, setShowLogin] = useState(false);
-  const [activePage, setActivePage] = useState('overview');
-  const [selectedCity, setSelectedCity] = useState('Jaipur');
-  const [activeLocation, setActiveLocation] = useState('Jaipur');
-  const [activeData, setActiveData] = useState(() => getFallbackData('Jaipur'));
+  // The page lives in the URL (#learn, #compare...) so a refresh, link or Back button keeps it
+  const [activePage, setActivePage] = useState(() => PAGES.includes(window.location.hash.slice(1)) ? window.location.hash.slice(1) : 'overview');
+  useEffect(() => {
+    if (window.location.hash.slice(1) !== activePage) window.history.pushState(null, '', `#${activePage}`);
+  }, [activePage]);
+  useEffect(() => {
+    const onPop = () => { const h = window.location.hash.slice(1); setActivePage(PAGES.includes(h) ? h : 'overview'); };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  // Start from the last place the user chose (remembered across refreshes)
+  const [startCity] = useState(getSavedCity);
+  const [selectedCity, setSelectedCity] = useState(startCity);
+  const [activeLocation, setActiveLocation] = useState(startCity);
+  const [activeData, setActiveData] = useState(() => getFallbackData(startCity));
   const [searchValue, setSearchValue] = useState('');
   const [locationFeedback, setLocationFeedback] = useState({ message: 'Fetching live air data...', error: false });
   const [loading, setLoading] = useState(false);
@@ -80,6 +102,7 @@ export default function App() {
       setActiveData(live);
       setActiveLocation(live.location);
       setSelectedCity(live.location);
+      saveCity(query);
       setLocationFeedback({
         message: `● Live air quality data updated for ${live.fullLocation}`,
         error: false,
@@ -90,6 +113,7 @@ export default function App() {
       const localMatch = localLocations[key];
       if (localMatch) {
         setSelectedCity(localMatch.city);
+        saveCity(query);
         setActiveLocation(localMatch.label || query);
         setActiveData({ ...getFallbackData(localMatch.city), ...localMatch.data });
         setLocationFeedback({
@@ -112,7 +136,7 @@ export default function App() {
 
   // Fetch live air quality on initial load
   useEffect(() => {
-    loadCityAirQuality('Jaipur');
+    loadCityAirQuality(startCity);
   }, []);
 
   function navigate(page) {
@@ -197,7 +221,7 @@ export default function App() {
       currentPage = <AqiExplainer data={activeData} location={activeLocation} />;
       break;
     case 'learn':
-      currentPage = <Learn />;
+      currentPage = <Learn data={activeData} location={activeLocation} />;
       break;
     case 'overview':
     default:
@@ -241,7 +265,7 @@ export default function App() {
             title="Expand sidebar"
             aria-label="Expand sidebar"
           >
-            ⇥
+            <Icon name="panel-open" />
           </button>
         )}
         <Sidebar

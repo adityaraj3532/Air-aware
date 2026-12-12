@@ -98,7 +98,7 @@ export default function Compare({ activeCity, activeLocation, activeData }) {
                 <td>{otherData.status}</td>
                 <td>{otherData.pm25} µg/m³</td>
                 <td>{otherData.pm10} µg/m³</td>
-                <td><span className="tag">{otherData.isLive ? 'Live' : 'Cached'}</span></td>
+                <td><span className="tag">{otherData.isLive ? 'Live' : 'Sample (offline)'}</span></td>
               </tr>
             </tbody>
           </table>

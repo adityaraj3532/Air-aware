@@ -76,6 +76,17 @@ export function getPrecautionaryGuidance(aqi) {
   return 'Hazardous air conditions. Everyone should avoid outdoor physical exertion. Keep indoor air sealed and use air purifiers.';
 }
 
+// Nearest real monitoring station (CPCB etc.) through our server; null when unavailable
+export async function fetchStation(lat, lon) {
+  try {
+    const r = await fetch(`/api/air/station?lat=${lat}&lon=${lon}`);
+    if (!r.ok) return null;
+    return (await r.json()).station || null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchLiveAirQuality(query) {
   const geoUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=1&language=en&format=json`;
   const geoRes = await fetch(geoUrl);
@@ -90,14 +101,61 @@ export async function fetchLiveAirQuality(query) {
   const { latitude, longitude, name, admin1, country } = place;
   const displayName = [name, admin1, country].filter(Boolean).join(', ');
 
-  const aqUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&current=pm10,pm2_5,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide,us_aqi&hourly=pm10,pm2_5,nitrogen_dioxide,us_aqi&timezone=auto&forecast_days=7`;
+  const aqUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}&current=pm10,pm2_5,nitrogen_dioxide,ozone,sulphur_dioxide,carbon_monoxide,us_aqi&hourly=pm10,pm2_5,nitrogen_dioxide,us_aqi&timezone=auto&past_days=1&forecast_days=7`;
   const aqRes = await fetch(aqUrl);
   if (!aqRes.ok) throw new Error('Air quality service unavailable');
   const aqData = await aqRes.json();
 
   const current = aqData.current || {};
-  const pm25 = Math.round((current.pm2_5 || 0) * 10) / 10;
-  const pm10 = Math.round((current.pm10 || 0) * 10) / 10;
+  const modelPm25 = current.pm2_5 || 0;
+  const modelPm10 = current.pm10 || 0;
+
+  // The global model (CAMS, ~40 km grid) under-reads Indian cities, often by half.
+  // When a ground station is nearby, use its readings and scale the model forecast to match.
+  const station = await fetchStation(latitude, longitude);
+  const clampRatio = (r) => (Number.isFinite(r) ? Math.min(5, Math.max(0.4, r)) : 1);
+  // Calibrate the hourly model against ground truth: compare every nearby station reading from the
+  // last 24 h with the model at that reading's own hour, and take the median ratio.
+  const hTimes = aqData.hourly?.time || [];
+  const offsetMs = (aqData.utc_offset_seconds || 0) * 1000;
+  const hourIndex = (ms) => {
+    const k = new Date(ms + offsetMs).toISOString().slice(0, 13);
+    return hTimes.findIndex((t) => t.slice(0, 13) === k);
+  };
+  const median = (v) => {
+    const x = v.filter((n) => Number.isFinite(n)).sort((p, q) => p - q);
+    if (!x.length) return NaN;
+    const m = Math.floor(x.length / 2);
+    return x.length % 2 ? x[m] : (x[m - 1] + x[m]) / 2;
+  };
+  const samples = station?.samples?.length ? station.samples : station ? [station] : [];
+  const ratiosFor = (key, model) => samples.map((sm) => {
+    const i = hourIndex(Date.parse(sm.time));
+    const mv = i >= 0 ? model?.[i] : null;
+    return sm[key] != null && mv > 0 ? sm[key] / mv : NaN;
+  });
+  const r25 = station ? clampRatio(median(ratiosFor('pm25', aqData.hourly?.pm2_5))) : 1;
+  const r10raw = median(ratiosFor('pm10', aqData.hourly?.pm10));
+  const r10 = station ? (Number.isFinite(r10raw) ? clampRatio(r10raw) : r25) : 1;
+
+  // Right now: the latest station reading (or calibrated model when there is no station)
+  const nowPm25 = Math.round((station?.pm25 ?? modelPm25 * r25) * 10) / 10;
+  const nowPm10 = Math.round((station?.pm10 ?? modelPm10 * r10) * 10) / 10;
+
+  // Main value: 24-hour average, the way CPCB (India AQI) and most weather apps report it
+  let iNow = hourIndex(Date.now());
+  if (iNow < 0) iNow = Math.max(0, hTimes.findIndex((t) => t >= current.time));
+  const avg24 = (arr, r, fallback) => {
+    const v = (arr || []).slice(Math.max(0, iNow - 23), iNow + 1).filter((n) => n != null);
+    return v.length >= 12 ? Math.round((v.reduce((p, q) => p + q, 0) / v.length) * r * 10) / 10 : fallback;
+  };
+  // Sanity bound: keep the 24-h average within 0.5x-1.5x of what the stations measured in the last day
+  const bound = (v, key) => {
+    const m = station ? samples.map((x) => x[key]).filter((x) => x != null) : [];
+    return !m.length ? v : Math.round(Math.min(Math.max(v, 0.5 * Math.min(...m)), 1.5 * Math.max(...m)) * 10) / 10;
+  };
+  const pm25 = bound(avg24(aqData.hourly?.pm2_5, r25, nowPm25), 'pm25');
+  const pm10 = bound(avg24(aqData.hourly?.pm10, r10, nowPm10), 'pm10');
   const no2 = Math.round((current.nitrogen_dioxide || 0) * 10) / 10;
   const o3 = Math.round((current.ozone || 0) * 10) / 10;
   const so2 = Math.round((current.sulphur_dioxide || 0) * 10) / 10;
@@ -113,8 +171,8 @@ export async function fetchLiveAirQuality(query) {
 
   // Parse next 24 hours of hourly data
   const hourlyTimes = aqData.hourly?.time || [];
-  const hourlyPm25 = aqData.hourly?.pm2_5 || [];
-  const hourlyPm10 = aqData.hourly?.pm10 || [];
+  const hourlyPm25 = (aqData.hourly?.pm2_5 || []).map((v) => (v == null ? v : v * r25));
+  const hourlyPm10 = (aqData.hourly?.pm10 || []).map((v) => (v == null ? v : v * r10));
   const hourlyNo2 = aqData.hourly?.nitrogen_dioxide || [];
 
   const currentTimeIso = current.time;
@@ -131,8 +189,9 @@ export async function fetchLiveAirQuality(query) {
     const displayHour = hour % 12 === 0 ? 12 : hour % 12;
     const timeLabel = i === currentIndex ? 'Now' : `${displayHour} ${ampm}`;
 
-    const hPm25 = hourlyPm25[i] || pm25;
-    const hPm10 = hourlyPm10[i] || pm10;
+    // "Now" uses the current (station) reading so it matches the gauge
+    const hPm25 = i === currentIndex ? nowPm25 : hourlyPm25[i] || nowPm25;
+    const hPm10 = i === currentIndex ? nowPm10 : hourlyPm10[i] || nowPm10;
     const hNo2 = hourlyNo2[i] || no2;
     const hAqi = calculateIndiaAQI(hPm25, hPm10, hNo2);
 
@@ -140,7 +199,7 @@ export async function fetchLiveAirQuality(query) {
       time: timeLabel,
       fullTime: rawTime,
       aqi: hAqi,
-      pm25: hPm25,
+      pm25: Math.round(hPm25 * 10) / 10,
     });
   }
 
@@ -154,10 +213,11 @@ export async function fetchLiveAirQuality(query) {
   }
 
   const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const weekTrend = Object.keys(dailyMap).slice(0, 7).map((dateKey) => {
+  const todayKey = (current.time || '').slice(0, 10);
+  const weekTrend = Object.keys(dailyMap).filter((d) => !todayKey || d >= todayKey).slice(0, 7).map((dateKey) => {
     const values = dailyMap[dateKey];
     const avgAqi = Math.round(values.reduce((sum, v) => sum + v, 0) / values.length);
-    const dayName = daysOfWeek[new Date(dateKey).getDay()];
+    const dayName = daysOfWeek[new Date(`${dateKey}T00:00`).getDay()];
     return { day: dayName, aqi: avgAqi, date: dateKey };
   });
 
@@ -185,7 +245,12 @@ export async function fetchLiveAirQuality(query) {
     hourly: next24,
     weekly: weekTrend,
     bestSlot,
+    averaging: '24h',
+    now: { pm25: nowPm25, pm10: nowPm10, aqi: calculateIndiaAQI(nowPm25, nowPm10, no2) },
     isLive: true,
+    source: station
+      ? { type: 'station', name: station.name, distanceKm: station.distanceKm, time: station.time, url: station.url, count: station.stationCount || 1 }
+      : { type: 'model', name: 'CAMS global model (Open-Meteo)' },
     lastUpdated: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
   };
 }

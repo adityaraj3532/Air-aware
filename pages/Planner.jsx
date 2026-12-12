@@ -1,22 +1,23 @@
 import { useMemo, useState } from 'react';
 import { hourlyValues } from '../data/airQualityData.js';
 import { getAqiLevel } from '../utils/aqi.js';
+import Icon from '../components/Icon.jsx';
 
 // Sensible local hours for each activity: [from, to) in 24h
 const ACTIVITIES = {
-  Walking: { icon: '🚶', hours: [[6, 10], [16, 20]], strenuous: false, why: 'Comfortable morning/evening walking hours.' },
-  'Running / Jogging': { icon: '🏃', hours: [[5, 9], [17, 20]], strenuous: true, why: 'Early morning or early evening, away from midday heat.' },
-  Cycling: { icon: '🚴', hours: [[6, 10], [16, 19]], strenuous: true, why: 'Daylight only, for safe visibility on the road.' },
-  'Outdoor sports': { icon: '⚽', hours: [[6, 10], [16, 19]], strenuous: true, why: 'Daylight, outside the hottest midday hours.' },
-  'Campus commute': { icon: '🎒', hours: [[7, 11], [16, 20]], strenuous: false, why: 'Matched to typical campus travel times.' },
+  Walking: { icon: 'walk', hours: [[6, 10], [16, 20]], strenuous: false, why: 'Comfortable morning/evening walking hours.' },
+  'Running / Jogging': { icon: 'run', hours: [[5, 9], [17, 20]], strenuous: true, why: 'Early morning or early evening, away from midday heat.' },
+  Cycling: { icon: 'bike', hours: [[6, 10], [16, 19]], strenuous: true, why: 'Daylight only, for safe visibility on the road.' },
+  'Outdoor sports': { icon: 'ball', hours: [[6, 10], [16, 19]], strenuous: true, why: 'Daylight, outside the hottest midday hours.' },
+  'Campus commute': { icon: 'backpack', hours: [[7, 11], [16, 20]], strenuous: false, why: 'Matched to typical campus travel times.' },
 };
 const DURATIONS = [30, 45, 60, 90];
 
 const TIPS = [
-  { icon: '🫁', title: 'You breathe up to 10× more', text: 'Hard exercise multiplies how much particulate matter reaches your lungs.' },
-  { icon: '🏋️', title: 'AQI above 150?', text: 'Swap high-intensity training for indoor cardio, yoga or the gym.' },
-  { icon: '🛣️', title: 'Avoid busy roads', text: 'Pick parks and inner campus paths; traffic exhaust peaks near main roads.' },
-  { icon: '😷', title: 'Mask when it matters', text: 'A well-fitted N95 helps sensitive groups when AQI is above 100.' },
+  { icon: 'lungs', title: 'You breathe up to 10× more', text: 'Hard exercise multiplies how much particulate matter reaches your lungs.' },
+  { icon: 'dumbbell', title: 'AQI above 150?', text: 'Swap high-intensity training for indoor cardio, yoga or the gym.' },
+  { icon: 'route', title: 'Avoid busy roads', text: 'Pick parks and inner campus paths; traffic exhaust peaks near main roads.' },
+  { icon: 'mask', title: 'Mask when it matters', text: 'A well-fitted N95 helps sensitive groups when AQI is above 100.' },
 ];
 
 const inRule = (rule, h) => rule.hours.some(([from, to]) => h >= from && h < to);
@@ -87,7 +88,7 @@ export default function Planner({ location, data }) {
             <div className="pl-acts">
               {Object.entries(ACTIVITIES).map(([name, a]) => (
                 <button key={name} type="button" className={activity === name ? 'on' : ''} onClick={() => setActivity(name)} aria-pressed={activity === name}>
-                  <span aria-hidden="true">{a.icon}</span>{name}
+                  <span aria-hidden="true"><Icon name={a.icon} /></span>{name}
                 </button>
               ))}
             </div>
@@ -108,7 +109,7 @@ export default function Planner({ location, data }) {
                   <div>
                     <span className="pl-step">Best time for {activity.toLowerCase()}</span>
                     <div className="pl-when">{dayLabel(best.start)}, {fmtHour(best.start)} <em>–</em> {fmtHour(end)}</div>
-                    <p className="pl-why">✦ {rule.why} {advice}</p>
+                    <p className="pl-why"><Icon name="sparkle" /> {rule.why} {advice}</p>
                   </div>
                   <div className="pl-ring"><b>{best.avg}</b><small>{lvl.category}</small></div>
                 </div>
@@ -118,7 +119,7 @@ export default function Planner({ location, data }) {
                     const n = slots.filter((s) => s.fullTime).length;
                     return (
                       <div className="pl-window" style={{ left: `calc(8px + (100% - 16px) * ${best.index / n})`, width: `calc((100% - 16px) * ${need / n})` }}>
-                        <span className="pl-window-tag">⭐ {fmtHour(best.start)} – {fmtHour(end)}</span>
+                        <span className="pl-window-tag"><Icon name="star" /> {fmtHour(best.start)} – {fmtHour(end)}</span>
                       </div>
                     );
                   })()}
@@ -160,7 +161,7 @@ export default function Planner({ location, data }) {
             <div className="pl-tips">
               {TIPS.map((t) => (
                 <div key={t.title} className="pl-tip">
-                  <span aria-hidden="true">{t.icon}</span>
+                  <span aria-hidden="true"><Icon name={t.icon} /></span>
                   <div><b>{t.title}</b><p>{t.text}</p></div>
                 </div>
               ))}
